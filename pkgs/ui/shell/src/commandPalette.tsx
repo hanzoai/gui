@@ -195,6 +195,14 @@ export function usePaletteNav(
 }
 
 /**
+ * The focusable surface of a Tab trap, in the order the browser would already
+ * walk them — queried fresh on every keypress rather than cached, since the
+ * palette's own rows mount and unmount as `query` narrows the list.
+ */
+const FOCUSABLE_SELECTOR =
+  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'
+
+/**
  * Scrim + dialog + panel. Full-screen under 600px, a floated card above it.
  *
  * The panel is a flex COLUMN so the list between the field and the footer takes
@@ -213,6 +221,52 @@ export function PaletteShell({
   children: React.ReactNode
 }) {
   const full = useMediaQuery('(max-width: 600px)')
+  const panelRef = useRef<HTMLDivElement>(null)
+  const restoreRef = useRef<HTMLElement | null>(null)
+
+  // `role="dialog" aria-modal="true"` promises a reader that the rest of the
+  // page is unreachable while this is open. Without this, Tab walked straight
+  // past the last row into the header and the page behind a blurred scrim —
+  // reachable, just invisible, which is the one shape of "trap" WCAG actually
+  // forbids reversed: a modal that LOOKS closed to the mouse and is not closed
+  // to the keyboard. Captured and returned the way `AskHanzo`'s panel already
+  // does it, so a reader who tabs into either modal gets the same promise kept.
+  useEffect(() => {
+    if (open) {
+      restoreRef.current = (document.activeElement as HTMLElement) ?? null
+    } else if (restoreRef.current) {
+      restoreRef.current.focus?.()
+      restoreRef.current = null
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const root = panelRef.current
+      if (!root) return
+      const focusables = root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      if (focusables.length === 0) return
+      const first = focusables[0]!
+      const last = focusables[focusables.length - 1]!
+      const active = document.activeElement
+      if (e.shiftKey && active === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
   if (!open) return null
 
   return (
@@ -256,6 +310,7 @@ export function PaletteShell({
         }
       >
         <div
+          ref={panelRef}
           style={{
             ...PANEL,
             display: 'flex',

@@ -139,7 +139,7 @@ export const ProgressFrame = styled(YStack, {
   variants: {
     unstyled: {
       false: {
-        borderRadius: 100_000,
+        borderRadius: 0,
         overflow: 'hidden',
         backgroundColor: '$background',
       },
